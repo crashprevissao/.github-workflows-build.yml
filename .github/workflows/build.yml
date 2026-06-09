@@ -1,0 +1,121 @@
+name: Compilar MarauderApp APK
+
+on:
+  workflow_dispatch: # Cria o botão para rodar manualmente
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📦 Instalar Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: ☕ Configurar Java 17 (Requisito Android 13)
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 🛠️ Instalar Apache Cordova
+        run: npm install -g cordova
+
+      - name: 🚀 Executar o seu Script de Construção
+        run: |
+          echo "Criando novo projeto Cordova..."
+          cordova create MarauderApp com.exemplo.marauderapp MarauderApp
+          cd MarauderApp
+
+          echo "Configurando interface do Marauder..."
+          cat << 'EOF' > www/index.html
+          <!DOCTYPE html>
+          <html>
+          <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <title>Marauder Control</title>
+              <style>
+                  body { font-family: sans-serif; padding: 10px; background: #1a1a1a; color: #fff; }
+                  h1 { text-align: center; color: #0f0; margin-bottom: 5px; }
+                  h3 { color: #aaa; border-bottom: 1px solid #444; padding-bottom: 5px; margin-top: 15px; }
+                  button { width: 100%; padding: 12px; margin-bottom: 5px; font-size: 16px; background: #333; border: 1px solid #555; color: #fff; border-radius: 5px; }
+                  button:active { background: #555; }
+                  .btn-connect { background: #004400; border-color: #0f0; font-weight: bold; }
+              </style>
+          </head>
+          <body>
+              <h1>MARAUDER</h1>
+              <button class="btn-connect" onclick="conectar()">CONECTAR USB</button>
+              
+              <h3>SISTEMA</h3>
+              <button onclick="enviar('reboot')">Reiniciar (Reboot)</button>
+              <button onclick="enviar('update')">Atualizar (Update)</button>
+              
+              <h3>VARREDURA WIFI</h3>
+              <button onclick="enviar('scanap')">Scan APs</button>
+              <button onclick="enviar('scan')">Iniciar Scan</button>
+              <button onclick="enviar('list -a')">Listar APs</button>
+              <button onclick="enviar('list -c')">Listar Clientes</button>
+              <button onclick="enviar('clear -a')">Limpar APs</button>
+              
+              <h3>SNIFFING & ATAQUES</h3>
+              <button onclick="enviar('sniffraw')">Sniff Raw</button>
+              <button onclick="enviar('sniffdeauth')">Sniff Deauths</button>
+              <button onclick="enviar('attack -t beacon -l')">Beacon Spam</button>
+              <button onclick="enviar('stopattack')">PARAR ATAQUE</button>
+              
+              <h3>BLUETOOTH</h3>
+              <button onclick="enviar('sniffbt')">Sniff Bluetooth</button>
+              <button onclick="enviar('jambt')">Jam Bluetooth</button>
+              
+              <h3>GPS & MISC</h3>
+              <button onclick="enviar('gpsdata')">Dados GPS</button>
+
+              <script type="text/javascript" src="cordova.js"></script>
+              <script>
+                  function conectar() {
+                      if (window.serial) {
+                          window.serial.requestPermission({vid: null, pid: null, driver: null}, 
+                              function success() {
+                                  window.serial.open({baudRate: 115200}, 
+                                      function() { alert("Conectado com sucesso!"); }, 
+                                      function(err) { alert("Erro ao abrir porta: " + err); });
+                              }, 
+                              function error(err) { alert("Permissão negada: " + err); }
+                          );
+                      } else {
+                          alert("Plugin Serial não encontrado!");
+                      }
+                  }
+
+                  function enviar(comando) {
+                      if (window.serial) {
+                          window.serial.write(comando + "\n", () => {
+                              console.log("Enviado: " + comando);
+                          }, (err) => {
+                              alert("Erro: " + err + ". Conecte o cabo primeiro!");
+                          });
+                      } else {
+                          alert("Aguardando conexão Serial...");
+                      }
+                  }
+              </script>
+          </body>
+          </html>
+          EOF
+
+          echo "Instalando plugins e plataforma Android..."
+          cordova plugin add cordova-plugin-serial
+          cordova platform add android@13.0.0
+
+          echo "Iniciando compilação no servidor..."
+          cordova build android -- --no-daemon
+
+      - name: 📥 Salvar o APK gerado
+        uses: actions/upload-artifact@v4
+        with:
+          name: App-Marauder-APK
+          path: MarauderApp/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          
